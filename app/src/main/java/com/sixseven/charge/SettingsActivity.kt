@@ -33,6 +33,7 @@ class SettingsActivity : Activity() {
     private lateinit var liveBig: TextView
     private lateinit var liveDetail: TextView
     private lateinit var peakText: TextView
+    private lateinit var xiaomiText: TextView
 
     private val refresh = object : Runnable {
         override fun run() {
@@ -71,12 +72,20 @@ class SettingsActivity : Activity() {
         ) {
             fromService
         } else {
-            localEvaluator.update(reader.read(true))
+            val sample = reader.read(true)
+            localEvaluator.update(sample, if (sample.pluggedIn) XiaomiCharge.read(this) else null)
         }
         val lines = ChargeText.of(state)
         liveTitle.text = lines.title
         liveBig.text = lines.big
         liveDetail.text = lines.detail
+        xiaomiText.text = when {
+            !state.sample.pluggedIn -> ""
+            state.xiaomi?.powerMaxW != null || state.xiaomi?.quickType != null ->
+                "Dato del sistema Xiaomi: ${state.xiaomi?.raw}"
+            state.xiaomi != null -> "Aviso de Xiaomi sin potencia: ${state.xiaomi?.raw}"
+            else -> "Tu móvil no da el dato de la conexión; se deduce por los vatios que entran."
+        }
         val peak = maxOf(state.peakWatts, prefs.lastPeakWatts.toDouble())
         peakText.text = if (peak > 0) {
             "Máximo de la última carga: ${ChargeText.watts(peak)} (${modeName(ChargeEvaluator.classify(peak))})"
@@ -107,11 +116,16 @@ class SettingsActivity : Activity() {
         root.addView(liveBig)
         root.addView(liveDetail)
         root.addView(peakText)
+        xiaomiText = text("", 13f)
+        root.addView(xiaomiText)
 
         root.addView(header("Qué significa"))
         root.addView(
             text(
-                "⚡ Carga a 67 W: cargador y cable van bien.\n" +
+                "⚡ Conexión 67 W: SÍ: cargador y cable se han conectado en modo 67 W.\n" +
+                    "❌ Conexión 67 W: NO: se han conectado a menos potencia (suele ser el cable o el conector).\n\n" +
+                    "Si tu móvil no da ese dato, se deduce por los vatios que entran:\n" +
+                    "⚡ Carga a 67 W: cargador y cable van bien.\n" +
                     "🔌 Carga a 33 W: va a media velocidad (suele ser el cable o el conector).\n" +
                     "🐢 Carga lenta: carga normal, sin carga rápida.\n\n" +
                     "Para comprobarlo, enchufa con la batería por debajo del 50 %. " +

@@ -12,6 +12,8 @@ data class ChargeState(
     val mode: ChargeMode,
     /** Máximo de esta carga. */
     val peakWatts: Double,
+    /** Lo que dice el sistema de Xiaomi sobre la conexión (null si no lo da). */
+    val xiaomi: XiaomiInfo? = null,
 )
 
 /**
@@ -38,12 +40,12 @@ class ChargeEvaluator {
         peak = 0.0
     }
 
-    fun update(s: PowerSample): ChargeState {
+    fun update(s: PowerSample, xiaomi: XiaomiInfo? = null): ChargeState {
         if (!s.pluggedIn) {
             reset()
             return ChargeState(s, null, ChargeMode.OFF, 0.0)
         }
-        val w = s.watts ?: return ChargeState(s, null, ChargeMode.UNKNOWN, peak)
+        val w = s.watts ?: return ChargeState(s, null, ChargeMode.UNKNOWN, peak, xiaomi)
 
         recent.addLast(w)
         while (recent.size > SMOOTH_SAMPLES) recent.removeFirst()
@@ -63,7 +65,7 @@ class ChargeEvaluator {
                 candidate = null
             }
         }
-        return ChargeState(s, smooth, shown, peak)
+        return ChargeState(s, smooth, shown, peak, xiaomi)
     }
 
     companion object {

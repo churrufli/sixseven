@@ -4,13 +4,15 @@ App Android (Kotlin, sin librerías externas) con un **widget de pantalla de ini
 
 | Widget | Qué significa |
 |---|---|
+| **⚡ Conexión 67 W: SÍ** | Xiaomi dice que cargador y cable se han conectado en modo 67 W |
+| **❌ Conexión 67 W: NO (33 W)** | Se han conectado a menos potencia (suele ser el cable o el conector) |
 | **⚡ Carga a 67 W** (verde) | Cargador y cable van bien |
 | **🔌 Carga a 33 W** (amarillo) | Media velocidad: suele ser el cable o el conector |
 | **🐢 Carga lenta** (naranja) | Sin carga rápida |
 | **🔋 Batería casi llena** | Por encima del 80 % el móvil siempre carga lento |
 | **Desconectado** | Sin cargador |
 
-Debajo se ven los vatios que entran en ese momento. No hay nada que configurar.
+Las dos primeras salen del aviso interno de Xiaomi `miui.intent.action.ACTION_QUICK_CHARGE_TYPE` (dato `POWER_MAX`, el mismo de la animación al enchufar). No es una API oficial: si el móvil no lo envía, se deduce por los vatios (resto de filas). Debajo se ven los vatios que entran en ese momento. No hay nada que configurar.
 
 Requisitos: Android 8.0 (API 26) o superior. Probado pensando en Xiaomi/Redmi con HyperCharge (MIUI / HyperOS).
 

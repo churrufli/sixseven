@@ -73,6 +73,6 @@ No usa internet ni recoge datos.
 
 ## Compilar
 
-GitHub Actions compila el APK en cada push (`.github/workflows/android.yml`). Al subir una etiqueta `vX.Y.Z` se publica una release con el APK.
+GitHub Actions compila el APK en cada push (`.github/workflows/android.yml`). Se publica una release con el APK al subir una etiqueta `vX.Y.Z` o con un commit que lleve `[release]` en el mensaje (usa la versión de `version.txt`).
 
 En local: `./gradlew assembleRelease` (JDK 17 y Android SDK 35).

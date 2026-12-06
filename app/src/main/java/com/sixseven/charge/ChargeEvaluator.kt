@@ -1,73 +1,81 @@
 package com.sixseven.charge
 
+/** Tipo de carga detectado a partir de los vatios medidos. */
+enum class ChargeMode { OFF, UNKNOWN, SLOW, W33, W67 }
+
 /** Lo que se pinta en el widget y la notificación. */
 data class ChargeState(
     val sample: PowerSample,
     /** Media de las últimas lecturas, para que la cifra no baile tanto. */
     val smoothWatts: Double?,
-    /** true = lleva [holdSeconds] seguidos por encima del umbral. */
-    val atFullPower: Boolean,
-    /** Pico de esta carga. */
+    /** Tipo de carga, ya estabilizado (no cambia hasta que se mantiene unos segundos). */
+    val mode: ChargeMode,
+    /** Máximo de esta carga. */
     val peakWatts: Double,
 )
 
 /**
- * Decide si la carga va "a tope" sin parpadeos:
- *  - Entra en "a tope" cuando la potencia se mantiene >= umbral durante N segundos seguidos.
- *  - Sale cuando se mantiene por debajo de (umbral - margen) durante N segundos seguidos.
- *  - Entre medias (zona de margen) conserva el estado anterior.
+ * Clasifica la carga en lenta / 33 W / 67 W.
+ *
+ * Android mide la potencia que entra en la BATERÍA, que es menor que la del cargador
+ * (se pierde algo en calor), así que los cortes están por debajo de 33 y 67:
+ *  - 38 W o más  -> carga de 67 W  (un cargador de 33 W no llega ahí)
+ *  - 18 a 38 W   -> carga de 33 W
+ *  - menos de 18 -> carga lenta
+ * El tipo mostrado solo cambia cuando el nuevo se mantiene [HOLD_MS] seguidos (sin parpadeos).
  */
 class ChargeEvaluator {
     private val recent = ArrayDeque<Double>()
-    private var aboveSince: Long? = null
-    private var belowSince: Long? = null
-    private var high = false
+    private var shown = ChargeMode.UNKNOWN
+    private var candidate: ChargeMode? = null
+    private var candidateSince = 0L
     private var peak = 0.0
 
     fun reset() {
         recent.clear()
-        aboveSince = null
-        belowSince = null
-        high = false
+        shown = ChargeMode.UNKNOWN
+        candidate = null
         peak = 0.0
     }
 
-    fun update(s: PowerSample, thresholdW: Int, holdSeconds: Int): ChargeState {
+    fun update(s: PowerSample): ChargeState {
         if (!s.pluggedIn) {
             reset()
-            return ChargeState(s, null, false, 0.0)
+            return ChargeState(s, null, ChargeMode.OFF, 0.0)
         }
-        val w = s.watts ?: return ChargeState(s, null, false, peak)
+        val w = s.watts ?: return ChargeState(s, null, ChargeMode.UNKNOWN, peak)
 
         recent.addLast(w)
         while (recent.size > SMOOTH_SAMPLES) recent.removeFirst()
         val smooth = recent.average()
         if (smooth > peak) peak = smooth
 
-        val now = s.timeMs
-        val holdMs = holdSeconds * 1000L
-        val thr = thresholdW.toDouble()
+        val now = classify(smooth)
         when {
-            w >= thr -> {
-                belowSince = null
-                val since = aboveSince ?: now.also { aboveSince = it }
-                if (!high && now - since >= holdMs) high = true
+            shown == ChargeMode.UNKNOWN -> shown = now // primera lectura: mostrar ya
+            now == shown -> candidate = null
+            now != candidate -> {
+                candidate = now
+                candidateSince = s.timeMs
             }
-            w < thr - HYSTERESIS_W -> {
-                aboveSince = null
-                val since = belowSince ?: now.also { belowSince = it }
-                if (high && now - since >= holdMs) high = false
-            }
-            else -> {
-                // Zona de margen: se mantiene el estado y se reinicia el contador contrario.
-                if (high) belowSince = null else aboveSince = null
+            s.timeMs - candidateSince >= HOLD_MS -> {
+                shown = now
+                candidate = null
             }
         }
-        return ChargeState(s, smooth, high, peak)
+        return ChargeState(s, smooth, shown, peak)
     }
 
-    private companion object {
-        const val SMOOTH_SAMPLES = 3
-        const val HYSTERESIS_W = 2.0
+    companion object {
+        const val W67_MIN = 38.0
+        const val W33_MIN = 18.0
+        private const val SMOOTH_SAMPLES = 3
+        private const val HOLD_MS = 3000L
+
+        fun classify(w: Double): ChargeMode = when {
+            w >= W67_MIN -> ChargeMode.W67
+            w >= W33_MIN -> ChargeMode.W33
+            else -> ChargeMode.SLOW
+        }
     }
 }

@@ -43,7 +43,7 @@ class ChargeMonitorService : Service() {
         override fun run() {
             val plugged = sampleAndPublish()
             if (plugged) {
-                handler.postDelayed(this, prefs.pollSeconds.coerceIn(1, 5) * 1000L)
+                handler.postDelayed(this, POLL_MS)
             } else {
                 looping = false
             }
@@ -109,16 +109,16 @@ class ChargeMonitorService : Service() {
     /** Lee, evalúa y pinta. Devuelve si sigue enchufado. */
     private fun sampleAndPublish(): Boolean {
         val sample = try {
-            reader.read(prefs.useSysfs)
+            reader.read(true)
         } catch (t: Throwable) {
             Log.w(TAG, "Error leyendo potencia", t)
             return wasPlugged == true
         }
-        val state = evaluator.update(sample, prefs.thresholdWatts, prefs.holdSeconds)
+        val state = evaluator.update(sample)
         lastState = state
         if (state.peakWatts > 0) prefs.lastPeakWatts = state.peakWatts.toFloat()
 
-        val lines = ChargeText.of(state, prefs.chargerWatts)
+        val lines = ChargeText.of(state)
         ChargeWidgetProvider.push(this, lines)
 
         val notifTitle: String
@@ -176,6 +176,7 @@ class ChargeMonitorService : Service() {
         private const val TAG = "SixSeven"
         private const val CHANNEL_ID = "charge_power"
         private const val NOTIF_ID = 67
+        private const val POLL_MS = 1000L
 
         @Volatile
         var running = false

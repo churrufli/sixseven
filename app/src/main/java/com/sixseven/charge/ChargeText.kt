@@ -2,36 +2,39 @@ package com.sixseven.charge
 
 import java.util.Locale
 
-/** Textos en español que comparten el widget, la notificación y la pantalla de ajustes. */
+/** Textos en español que comparten el widget, la notificación y la pantalla principal. */
 object ChargeText {
     data class Lines(val title: String, val big: String, val detail: String, val level: Level)
 
-    enum class Level { OFF, CHARGING, FULL_POWER, UNKNOWN }
+    enum class Level { OFF, SLOW, MEDIUM, FAST, UNKNOWN }
 
-    fun watts(w: Double): String = String.format(Locale.US, "%.1f W", w).replace('.', ',')
+    /** Por encima de este % el móvil siempre carga despacio, sea cual sea el cargador. */
+    const val HIGH_BATTERY_PCT = 80
 
-    fun of(state: ChargeState, chargerWatts: Int): Lines {
+    fun watts(w: Double): String = String.format(Locale.US, "%.0f W", w)
+
+    fun of(state: ChargeState): Lines {
         val s = state.sample
         val pct = if (s.batteryPct >= 0) "${s.batteryPct} %" else "—"
-        val temp = s.tempC?.let { String.format(Locale.US, " · %.0f °C", it) } ?: ""
 
-        if (!s.pluggedIn) {
-            return Lines("Desconectado", pct, "Batería$temp", Level.OFF)
-        }
+        if (!s.pluggedIn) return Lines("Desconectado", pct, "Enchufa el cargador", Level.OFF)
+
         val w = state.smoothWatts
-        if (w == null) {
+            ?: return Lines("🔌 Cargando", pct, "Este móvil no dice cuántos vatios entran", Level.UNKNOWN)
+
+        val entering = "Entran ${watts(w)} · batería $pct"
+        if (state.mode != ChargeMode.W67 && s.batteryPct >= HIGH_BATTERY_PCT) {
             return Lines(
-                "🔌 Cargando ($pct)",
-                "— W",
-                "Este móvil no informa de la corriente",
-                Level.UNKNOWN,
+                "🔋 Batería casi llena",
+                watts(w),
+                "Ya carga lento a propósito. Prueba con menos del 50 %",
+                Level.SLOW,
             )
         }
-        val detail = "Medido en ${s.source.label} · $pct$temp"
-        return if (state.atFullPower) {
-            Lines("⚡ Cargando a $chargerWatts W", watts(w), detail, Level.FULL_POWER)
-        } else {
-            Lines("🔌 Cargando (${w.toInt()} W)", watts(w), detail, Level.CHARGING)
+        return when (state.mode) {
+            ChargeMode.W67 -> Lines("⚡ Carga a 67 W", watts(w), entering, Level.FAST)
+            ChargeMode.W33 -> Lines("🔌 Carga a 33 W", watts(w), entering, Level.MEDIUM)
+            else -> Lines("🐢 Carga lenta", watts(w), entering, Level.SLOW)
         }
     }
 }

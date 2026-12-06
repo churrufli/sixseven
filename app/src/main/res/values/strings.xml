@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SixSeven</string>
+    <string name="widget_name">Potencia de carga</string>
+    <string name="widget_description">Muestra si el móvil está cargando a tope y cuántos vatios entran</string>
+    <string name="widget_loading">Cargando…</string>
+</resources>

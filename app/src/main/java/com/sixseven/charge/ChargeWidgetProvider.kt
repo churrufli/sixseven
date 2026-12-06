@@ -14,7 +14,8 @@ class ChargeWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
         // Pintado inmediato con una lectura puntual y arranque del servicio (si el sistema lo permite).
         val sample = PowerReader(context).read(true)
-        push(context, ChargeText.of(ChargeEvaluator().update(sample)))
+        val xiaomi = if (sample.pluggedIn) XiaomiCharge.read(context) else null
+        push(context, ChargeText.of(ChargeEvaluator().update(sample, xiaomi)))
         ChargeMonitorService.startIfEnabled(context)
     }
 

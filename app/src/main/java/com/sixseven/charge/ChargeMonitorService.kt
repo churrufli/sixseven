@@ -39,6 +39,13 @@ class ChargeMonitorService : Service() {
         }
     }
 
+    /** Al llegar el aviso de Xiaomi, repintar enseguida sin esperar al siguiente segundo. */
+    private val xiaomiReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (wasPlugged == true) sampleAndPublish()
+        }
+    }
+
     private val tick = object : Runnable {
         override fun run() {
             val plugged = sampleAndPublish()
@@ -63,6 +70,13 @@ class ChargeMonitorService : Service() {
             addAction(Intent.ACTION_POWER_DISCONNECTED)
             addAction(Intent.ACTION_BATTERY_CHANGED)
         }
+        // El aviso de Xiaomi lo manda el sistema: hace falta EXPORTED para recibirlo.
+        val xiaomiFilter = IntentFilter(XiaomiCharge.ACTION)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(xiaomiReceiver, xiaomiFilter, Context.RECEIVER_EXPORTED)
+        } else {
+            registerReceiver(xiaomiReceiver, xiaomiFilter)
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(powerReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
@@ -83,6 +97,7 @@ class ChargeMonitorService : Service() {
         handler.removeCallbacksAndMessages(null)
         try {
             unregisterReceiver(powerReceiver)
+            unregisterReceiver(xiaomiReceiver)
         } catch (_: Throwable) {
         }
         super.onDestroy()
@@ -114,7 +129,8 @@ class ChargeMonitorService : Service() {
             Log.w(TAG, "Error leyendo potencia", t)
             return wasPlugged == true
         }
-        val state = evaluator.update(sample)
+        val xiaomi = if (sample.pluggedIn) XiaomiCharge.read(this) else null
+        val state = evaluator.update(sample, xiaomi)
         lastState = state
         if (state.peakWatts > 0) prefs.lastPeakWatts = state.peakWatts.toFloat()
 
